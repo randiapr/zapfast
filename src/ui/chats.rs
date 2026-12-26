@@ -954,12 +954,14 @@ fn all_unread_row(app: &App, ui: &mut egui::Ui, row: &crate::app::UnreadRow) -> 
             spoken.as_str(),
         )
     });
+    let blurred = super::blur::should_blur(ui, app.settings.blur_mode, rect);
     if ui.is_rect_visible(rect) {
         let RowLine {
             left,
             line_y,
             badge_right,
             preview_color,
+            name_rect,
         } = paint_row_head(
             ui,
             &palette,
@@ -1029,10 +1031,27 @@ fn all_unread_row(app: &App, ui: &mut egui::Ui, row: &crate::app::UnreadRow) -> 
             1,
         );
         preview.paint(ui, pos2(left + account_width, line_y), preview_color);
+        if blurred {
+            super::blur::paint(ui, &palette, avatar_rect, avatar_rect.width() / 2.0);
+            super::blur::paint(ui, &palette, badge, ACCOUNT_BADGE / 2.0);
+            super::blur::paint(ui, &palette, name_rect.expand(2.0), 4.0);
+            let preview_w = (account_width + preview.size().x).min((badge_right - left).max(0.0));
+            if preview_w > 0.0 {
+                let preview_rect = Rect::from_min_size(
+                    pos2(left, line_y),
+                    vec2(preview_w, preview.size().y.max(16.0)),
+                )
+                .expand(2.0);
+                super::blur::paint(ui, &palette, preview_rect, 4.0);
+            }
+        }
     }
-    response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(&row.account_name)
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if blurred {
+        response
+    } else {
+        response.on_hover_text(&row.account_name)
+    }
 }
 
 /// The account's picture on the corner of a row's avatar.
@@ -1149,6 +1168,18 @@ fn starred_row(
         ),
         palette.secondary,
     );
+    if super::blur::should_blur(ui, app.settings.blur_mode, rect) {
+        let name_rect = Rect::from_min_size(
+            pos2(
+                rect.left() + 16.0,
+                rect.top() + 14.0 - name_line.size().y / 2.0,
+            ),
+            name_line.size(),
+        )
+        .expand(2.0);
+        super::blur::paint(ui, palette, name_rect, 4.0);
+        super::blur::paint(ui, palette, bubble, 10.0);
+    }
     // The bubble's rect is what the menu is anchored to, and what a test reads
     // to click it.
     ui.ctx()
@@ -1709,6 +1740,20 @@ fn hit_row(app: &mut App, ui: &mut egui::Ui, hit: &Message) {
             1,
         );
         words.paint(ui, pos2(x, line_y), palette.dim);
+        if super::blur::should_blur(ui, app.settings.blur_mode, rect) {
+            super::blur::paint(ui, &palette, avatar_rect, avatar_rect.width() / 2.0);
+            let name_rect = Rect::from_min_size(pos2(left, name_top), name.size()).expand(2.0);
+            super::blur::paint(ui, &palette, name_rect, 4.0);
+            let snippet_w = ((x - left) + words.size().x).min((right - left).max(0.0));
+            if snippet_w > 0.0 {
+                let snippet_rect = Rect::from_min_size(
+                    pos2(left, line_y),
+                    vec2(snippet_w, words.size().y.max(16.0)),
+                )
+                .expand(2.0);
+                super::blur::paint(ui, &palette, snippet_rect, 4.0);
+            }
+        }
     }
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     if response.clicked() {
@@ -1853,6 +1898,7 @@ fn person_row(
             1,
         );
         name_line.paint(ui, pos2(left, rect.top() + 14.0), palette.text);
+        let mut phone_rect = Rect::NOTHING;
         if let Some(detail) = detail {
             let phone_line = widgets::line(
                 ui,
@@ -1863,6 +1909,16 @@ fn person_row(
                 1,
             );
             phone_line.paint(ui, pos2(left, rect.top() + 38.0), palette.dim);
+            phone_rect = Rect::from_min_size(pos2(left, rect.top() + 38.0), phone_line.size());
+        }
+        if super::blur::should_blur(ui, app.settings.blur_mode, rect) {
+            super::blur::paint(ui, &palette, avatar_rect, avatar_rect.width() / 2.0);
+            let name_rect =
+                Rect::from_min_size(pos2(left, rect.top() + 14.0), name_line.size()).expand(2.0);
+            super::blur::paint(ui, &palette, name_rect, 4.0);
+            if phone_rect.is_positive() {
+                super::blur::paint(ui, &palette, phone_rect.expand(2.0), 4.0);
+            }
         }
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1897,6 +1953,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             unread_announcement(locale, &title, chat),
         )
     });
+    let blurred = super::blur::should_blur(ui, app.settings.blur_mode, rect);
     if ui.is_rect_visible(rect) {
         let picture = app.avatar(&chat.id);
         let community = super::communities::chat_badge(app, chat);
@@ -1905,6 +1962,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             line_y,
             badge_right,
             preview_color,
+            name_rect,
         } = paint_row_head(
             ui,
             &palette,
@@ -2035,9 +2093,23 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             widgets::line(ui, "", theme::regular(13.0), preview_color, 1.0, 1)
         };
         preview.paint(ui, pos2(x, line_y), preview_color);
+        if blurred {
+            let avatar_rect = row_avatar(rect);
+            super::blur::paint(ui, &palette, avatar_rect, avatar_rect.width() / 2.0);
+            super::blur::paint(ui, &palette, name_rect.expand(2.0), 4.0);
+            let preview_w = ((x - left) + preview.size().x).min((badge_right - left).max(0.0));
+            if preview_w > 0.0 {
+                let preview_rect = Rect::from_min_size(
+                    pos2(left, line_y),
+                    vec2(preview_w, preview.size().y.max(16.0)),
+                )
+                .expand(2.0);
+                super::blur::paint(ui, &palette, preview_rect, 4.0);
+            }
+        }
     }
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-    if let Some((area, prefix, full)) = full_preview {
+    if !blurred && let Some((area, prefix, full)) = full_preview {
         full_preview_tooltip(app, ui, &chat.id, area, &prefix, &full);
     }
     if response.clicked() {
@@ -2090,6 +2162,7 @@ struct RowLine {
     line_y: f32,
     badge_right: f32,
     preview_color: egui::Color32,
+    name_rect: Rect,
 }
 
 /// Paints a chat row's highlight, avatar, name, time and badges.
@@ -2140,6 +2213,7 @@ fn paint_row_head(
         theme::medium(row_layout::NAME_SIZE)
     };
     let mut name_right = right - stamp_galley.size().x - 8.0;
+    let mut badge_rect = Rect::NOTHING;
     // A community's chat says which community, or Announcements, on a small
     // badge at the name line's end, so the row keeps its height.
     if let Some((badge, color)) = head.community {
@@ -2159,12 +2233,20 @@ fn paint_row_head(
             name_top + line_height / 2.0,
         );
         if width > 0.0 {
+            badge_rect = Rect::from_min_max(
+                pos2(name_right - width, name_top),
+                pos2(name_right, name_top + line_height),
+            );
             name_right -= width + 6.0;
         }
     }
     let name_width = (name_right - left).max(0.0);
     let name = widgets::line(ui, head.title, name_font, palette.text, name_width, 1);
     name.paint(ui, pos2(left, name_top), palette.text);
+    let mut name_rect = Rect::from_min_size(pos2(left, name_top), name.size());
+    if badge_rect.is_positive() {
+        name_rect = name_rect.union(badge_rect);
+    }
 
     // Leave room for badges beside the latest-message preview.
     let mut badge_right = right;
@@ -2208,6 +2290,7 @@ fn paint_row_head(
         line_y,
         badge_right,
         preview_color,
+        name_rect,
     }
 }
 
@@ -2523,6 +2606,7 @@ fn compact_row(app: &mut App, ui: &mut egui::Ui, chat: &Chat, reveal: bool) -> e
             unread_announcement(locale, &title, chat),
         )
     });
+    let blurred = super::blur::should_blur(ui, app.settings.blur_mode, rect);
     if ui.is_rect_visible(rect) {
         if response.hovered() {
             ui.painter().rect_filled(
@@ -2543,6 +2627,9 @@ fn compact_row(app: &mut App, ui: &mut egui::Ui, chat: &Chat, reveal: bool) -> e
         );
         if chat.disappearing_timer().is_some() {
             widgets::paint_disappearing_badge(ui, &palette, avatar_rect);
+        }
+        if blurred {
+            super::blur::paint(ui, &palette, avatar_rect, COMPACT_AVATAR / 2.0);
         }
         if selected {
             // A short accent bar stands in for the selected row's background.
@@ -2571,9 +2658,12 @@ fn compact_row(app: &mut App, ui: &mut egui::Ui, chat: &Chat, reveal: bool) -> e
     }
     ui.ctx()
         .data_mut(|data| data.insert_temp(compact_chat_id(&chat.id), response.rect));
-    let response = response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(title);
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = if blurred {
+        response
+    } else {
+        response.on_hover_text(title)
+    };
     if response.clicked() {
         app.actions.push(Action::OpenChat(chat.id.clone()));
     }

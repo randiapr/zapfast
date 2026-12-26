@@ -11026,6 +11026,12 @@ impl App {
                 self.mark_settings_dirty();
             }
             Action::SettingsChanged => self.mark_settings_dirty(),
+            Action::SetBlurMode(mode) => {
+                if self.settings.blur_mode != mode {
+                    self.settings.blur_mode = mode;
+                    self.mark_settings_dirty();
+                }
+            }
             Action::SetAccountPrivacy { kind, choice } => {
                 // The value lives on the phone: nothing is written without a
                 // connection and a snapshot to write against.

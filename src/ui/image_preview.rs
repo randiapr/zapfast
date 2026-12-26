@@ -152,6 +152,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 )
             };
             if let Some((drawn, field)) = drawn {
+                super::blur::cover(ui, app.settings.blur_mode, &palette, drawn, drawn, 0.0);
                 field_click(ui, field, drawn, &mut actions);
             }
             if strip {
@@ -1095,6 +1096,14 @@ fn strip_bar(
                     }
                     if ui.is_rect_visible(thumb_rect) {
                         thumb(ui, &palette, chat, item, thumb_rect, is_current(item));
+                        super::blur::cover(
+                            ui,
+                            app.settings.blur_mode,
+                            &palette,
+                            thumb_rect,
+                            thumb_rect,
+                            4.0,
+                        );
                     }
                     // Custom-painted and clickable, so it needs the same focus
                     // reveal and label every other custom control registers.
@@ -1588,6 +1597,7 @@ pub fn show_sticker(app: &mut App, ctx: &egui::Context) {
                 if let Some(message) = &preview.sound {
                     sticker_sound_badge(ui, app, message, rect);
                 }
+                super::blur::cover(ui, app.settings.blur_mode, &palette, rect, rect, 0.0);
                 if response
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .clicked()

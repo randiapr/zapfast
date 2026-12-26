@@ -11,6 +11,7 @@ use egui::{Frame, Margin, Rect, Sense, Vec2, vec2};
 use crate::app::App;
 use crate::i18n::gettext;
 use crate::model::{Action, Page};
+use crate::settings::BlurMode;
 use crate::theme::{self, Icon, Palette};
 
 use super::focus::{Stop, TabStop};
@@ -48,6 +49,16 @@ pub(crate) fn rect_id() -> egui::Id {
 /// Stable id of a destination's button, for tests and the demo.
 pub fn destination_id(destination: Destination) -> egui::Id {
     egui::Id::unique(("nav-rail-destination", destination as u8))
+}
+
+/// Stable id of the privacy blur button, for tests and the demo.
+pub fn blur_button_id() -> egui::Id {
+    egui::Id::unique("nav-rail-blur")
+}
+
+/// Stable id of the privacy blur menu popup, for tests and the demo.
+pub fn blur_menu_id() -> egui::Id {
+    egui::Id::unique("nav-rail-blur-menu")
 }
 
 /// How far the macOS traffic lights reach past the rail: what a header
@@ -270,7 +281,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
         .into_iter()
         .filter(|destination| destination.offered(app))
         .collect();
-        let foot = bottom.len() as f32 * (PLATE + GAP) + GAP + AVATAR + GAP;
+        let foot = (bottom.len() + 1) as f32 * (PLATE + GAP) + GAP + AVATAR + GAP;
         let top = [
             Destination::Chats,
             Destination::Calls,
@@ -333,6 +344,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             let rest = (ui.available_height() - foot).max(0.0);
             ui.add_space(rest);
             for destination in bottom {
+                if destination == Destination::Settings {
+                    ui.add_space(GAP);
+                    blur_button(app, ui, &palette, PLATE);
+                }
                 ui.add_space(GAP);
                 destination_button(app, ui, &palette, destination, PLATE);
             }
@@ -534,6 +549,70 @@ fn destination_button(
         let actions = destination.actions(app);
         app.actions.extend(actions);
     }
+}
+
+/// The privacy blur control above Settings: shows whether blur is active and
+/// opens a menu choosing between Blur all, Unblur on hover, and Unblur all.
+fn blur_button(app: &mut App, ui: &mut egui::Ui, palette: &Palette, height: f32) {
+    let mode = app.settings.blur_mode;
+    let active = mode.active();
+    let icon = if active { Icon::EyeOff } else { Icon::Eye };
+    let mode_label = match mode {
+        BlurMode::All => gettext(app.locale, "Blur all"),
+        BlurMode::OnHover => gettext(app.locale, "Unblur on hover"),
+        BlurMode::Off => gettext(app.locale, "Unblur all"),
+    };
+    let tooltip = format!("{} ({mode_label})", gettext(app.locale, "Blur"));
+    let (cell, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let plate = Rect::from_center_size(cell.center(), Vec2::splat(PLATE));
+    let response = ui
+        .interact(plate, blur_button_id(), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    theme::reveal_focus(&response);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::Role::Button,
+            ui.is_enabled(),
+            active,
+            tooltip.as_str(),
+        )
+    });
+    if ui.is_rect_visible(plate) {
+        let hovered = response.hovered() || response.has_focus();
+        if active {
+            widgets::highlight_card(ui, palette, plate, palette.surface_active);
+        } else if hovered {
+            widgets::highlight_card(ui, palette, plate, palette.surface_hover);
+        }
+        let tint = match mode {
+            BlurMode::All => palette.accent,
+            BlurMode::OnHover => palette.text,
+            BlurMode::Off if hovered => palette.text,
+            BlurMode::Off => palette.secondary,
+        };
+        let scale = if response.is_pointer_button_down_on() {
+            0.92
+        } else {
+            1.0
+        };
+        theme::paint_icon(ui, icon, plate, ICON * scale, tint);
+    }
+    let response = response.on_hover_text(tooltip).tab_stop(Stop::Blur);
+    fastframe_ui::Menu::new()
+        .id(blur_menu_id())
+        .show(&response, |menu| {
+            let options = [
+                (BlurMode::All, gettext(app.locale, "Blur all")),
+                (BlurMode::OnHover, gettext(app.locale, "Unblur on hover")),
+                (BlurMode::Off, gettext(app.locale, "Unblur all")),
+            ];
+            for (choice, label) in options {
+                let icon = (mode == choice).then_some(Icon::Check);
+                if super::menu::item(menu, icon, label.as_ref()) {
+                    app.actions.push(Action::SetBlurMode(choice));
+                }
+            }
+        });
 }
 
 #[cfg(test)]

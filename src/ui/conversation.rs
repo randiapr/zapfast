@@ -255,6 +255,14 @@ fn pin_banner(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
         pos2(text_left, bar.center().y - label.size().y / 2.0),
         palette.text,
     );
+    if super::blur::should_blur(ui, app.settings.blur_mode, bar) {
+        let text_rect = Rect::from_min_size(
+            pos2(text_left, bar.center().y - label.size().y / 2.0),
+            label.size(),
+        )
+        .expand(2.0);
+        super::blur::paint(ui, &palette, text_rect, 4.0);
+    }
     theme::reveal_focus(&response);
     let described = crate::i18n::gettext(app.locale, "Pinned message {index} of {count}: {text}")
         .replace("{index}", &(shown + 1).to_string())
@@ -640,6 +648,14 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 if block.clicked() {
                     app.actions.push(Action::OpenInfo(chat.id.clone()));
+                }
+                if super::blur::should_blur(ui, app.settings.blur_mode, block.rect) {
+                    if avatar.is_positive() {
+                        super::blur::paint(ui, &palette, avatar, avatar.width() / 2.0);
+                    }
+                    if text.is_positive() {
+                        super::blur::paint(ui, &palette, text.expand(3.0), 6.0);
+                    }
                 }
                 // The item and the width that has to hold it are measured from
                 // the same localized label: a translation wider than the
@@ -2042,6 +2058,19 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                     ui.ctx().request_discard("composer height changed");
                                 }
                                 let response = output.response.response.clone().tab_stop(Stop::Composer);
+                                if !app.composer.is_empty() {
+                                    let blur_composer = match app.settings.blur_mode {
+                                        crate::settings::BlurMode::Off => false,
+                                        crate::settings::BlurMode::All => true,
+                                        crate::settings::BlurMode::OnHover => {
+                                            !response.has_focus()
+                                                && !super::blur::is_hovered(ui, response.rect)
+                                        }
+                                    };
+                                    if blur_composer {
+                                        super::blur::paint(ui, &palette, painted.expand(2.0), 4.0);
+                                    }
+                                }
                                 let label = crate::i18n::gettext(app.locale, "Message");
                 ui.ctx()
                     .accesskit_node_builder(response.id, |node| node.set_label(label.as_ref()));
@@ -2713,6 +2742,14 @@ fn reply_strip(app: &mut App, ui: &mut egui::Ui, quoted: &Message) {
     });
     ui.ctx()
         .data_mut(|data| data.insert_temp(reply_strip_id(), strip.response.rect));
+    if super::blur::should_blur(ui, app.settings.blur_mode, strip.response.rect) {
+        super::blur::paint(
+            ui,
+            &palette,
+            strip.response.rect.shrink2(vec2(6.0, 2.0)),
+            6.0,
+        );
+    }
     strip_gap(ui);
 }
 
@@ -2867,6 +2904,8 @@ struct View<'a> {
     copy_rows: Option<&'a std::sync::Mutex<Vec<crate::transcript::Row>>>,
     /// How far this chat's downloading attachments have got, by message.
     download_progress: Option<&'a HashMap<String, u8>>,
+    /// Active privacy blur mode for messages and sender avatars.
+    blur_mode: crate::settings::BlurMode,
 }
 
 /// How far `message`'s attachment download has got, once the worker has said.
@@ -3343,6 +3382,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
         avatars: &avatars,
         contacts: &app.contacts,
         now: crate::util::now(),
+        blur_mode: app.settings.blur_mode,
         animate: app.window_focused,
         motion_playing: app
             .motion_playing
@@ -5409,6 +5449,17 @@ fn bubble(
                                 .get(&message.sender)
                                 .and_then(|picture| picture.as_deref()),
                         );
+                        let hover_rect = response
+                            .as_ref()
+                            .map_or(rect, |bubble| bubble.rect.union(rect));
+                        super::blur::cover(
+                            ui,
+                            view.blur_mode,
+                            &view.palette,
+                            rect,
+                            hover_rect,
+                            SENDER_AVATAR / 2.0,
+                        );
                     }
                 });
             } else {
@@ -6264,6 +6315,33 @@ fn bubble_frame(
             ),
         );
     }
+    let hover_rect = if !own && shows_sender_pictures(view.chat) {
+        inner
+            .response
+            .rect
+            .with_min_x((inner.response.rect.left() - SENDER_AVATAR - 8.0).max(0.0))
+    } else {
+        inner.response.rect
+    };
+    let blur_radius = if fill != Color32::TRANSPARENT {
+        if palette.bubbles == theme::BubbleStyle::Messages {
+            16.0
+        } else {
+            10.0
+        }
+    } else if matches!(message.content, Content::Sticker { .. }) {
+        0.0
+    } else {
+        picture_radius(&palette, message)
+    };
+    super::blur::cover(
+        ui,
+        view.blur_mode,
+        &palette,
+        inner.response.rect,
+        hover_rect,
+        blur_radius,
+    );
     ui.ctx()
         .data_mut(|data| data.insert_temp(rect_id, inner.response.rect));
     let bubble = early.unwrap_or_else(|| ui.interact(inner.response.rect, bubble_id, Sense::CLICK));
@@ -7961,6 +8039,7 @@ pub(crate) fn list_menu(
         avatars: &avatars,
         contacts: &app.contacts,
         now: crate::util::now(),
+        blur_mode: app.settings.blur_mode,
         // A row drawn outside the conversation holds still.
         animate: false,
         player: &app.player,
@@ -14736,6 +14815,7 @@ END:VCARD"
             starred: None,
             pins: None,
             pin_notices: &[],
+            blur_mode: crate::settings::BlurMode::Off,
         };
         check(&view);
     }

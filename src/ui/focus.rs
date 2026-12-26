@@ -43,6 +43,7 @@ pub enum Stop {
     Starred,
     Archived,
     Locked,
+    Blur,
     Settings,
     Profile,
     Back,

@@ -27311,6 +27311,7 @@ mod tests {
                 Stop::Starred,
                 Stop::Archived,
                 Stop::Locked,
+                Stop::Blur,
                 Stop::Settings,
                 Stop::Profile,
                 Stop::NewChat,
@@ -27430,6 +27431,7 @@ mod tests {
                         Stop::Starred,
                         Stop::Archived,
                         Stop::Locked,
+                        Stop::Blur,
                         Stop::Settings,
                         Stop::Profile,
                         Stop::Sidebar
@@ -30787,6 +30789,7 @@ mod rail_tests {
                         Stop::Starred,
                         Stop::Archived,
                         Stop::Locked,
+                        Stop::Blur,
                         Stop::Settings,
                         Stop::Profile,
                     ];
@@ -31224,5 +31227,170 @@ mod rail_tests {
         assert_eq!(app.page, Page::Calls);
         assert!(app.open_chat.is_none());
         assert!(rail_rect(&ctx).is_some() && list_header(&ctx).is_some());
+    }
+
+    /// The rail blur button sits above Settings, opens its menu with Blur all,
+    /// Unblur on hover, and Unblur all, and updates `settings.blur_mode`.
+    #[test]
+    fn privacy_blur_menu_switches_modes_and_persists_setting() {
+        use crate::settings::BlurMode;
+
+        let (mut app, ctx) = open("chat", false);
+        assert_eq!(app.settings.blur_mode, BlurMode::Off);
+        let blur_rect = stop_rect(&ctx, Stop::Blur).expect("blur button is drawn on the rail");
+        let settings_rect = destination_rect(&ctx, Destination::Settings);
+        assert!(
+            (settings_rect.top() - blur_rect.bottom() - 8.0).abs() < 0.5,
+            "blur button sits 8 points above Settings: {blur_rect:?} {settings_rect:?}"
+        );
+
+        // Open menu and pick each option by label.
+        let pick_item = |app: &mut App, ctx: &egui::Context, label: &str| {
+            click(app, ctx, 1180.0, blur_rect.center());
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1180.0, 780.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    let ctx = ui.ctx().clone();
+                    app.background_frame(&ctx);
+                    app.frame_ui(ui);
+                },
+            );
+            output.textures_delta.clear();
+            fn find_text(shape: &egui::Shape, label: &str) -> Option<egui::Pos2> {
+                match shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => {
+                        Some(text.pos + text.galley.size() * 0.5)
+                    }
+                    egui::Shape::Vec(shapes) => {
+                        shapes.iter().find_map(|shape| find_text(shape, label))
+                    }
+                    _ => None,
+                }
+            }
+            let pos = output
+                .shapes
+                .iter()
+                .find_map(|clipped| find_text(&clipped.shape, label))
+                .unwrap_or_else(|| panic!("blur menu item '{label}' not found"));
+            click(app, ctx, 1180.0, pos);
+            frame(app, ctx, 1180.0, Vec::new());
+        };
+
+        pick_item(&mut app, &ctx, "Blur all");
+        assert_eq!(app.settings.blur_mode, BlurMode::All);
+        pick_item(&mut app, &ctx, "Unblur on hover");
+        assert_eq!(app.settings.blur_mode, BlurMode::OnHover);
+        pick_item(&mut app, &ctx, "Unblur all");
+        assert_eq!(app.settings.blur_mode, BlurMode::Off);
+    }
+
+    /// Blur all keeps chat rows and message bubbles blurred even under the
+    /// pointer; Unblur on hover reveals only the hovered row or bubble.
+    #[test]
+    fn privacy_blur_modes_cover_and_hover_reveal_chats_and_messages() {
+        use crate::settings::BlurMode;
+
+        let (mut app, ctx) = open("chat", false);
+        let chat = app.open_chat.clone().expect("demo opens a chat");
+        let messages = app.conversations[&chat].messages.clone();
+        assert!(messages.len() >= 2, "demo chat has at least two messages");
+        let first_msg = messages[messages.len() - 2].id.clone();
+        let last_msg = messages[messages.len() - 1].id.clone();
+
+        // Default Off: nothing is blurred.
+        frame(&mut app, &ctx, 1180.0, Vec::new());
+        assert!(crate::ui::blur::painted_rects(&ctx).is_empty());
+
+        let bubble_rect = |ctx: &egui::Context, id: &str| {
+            ctx.data(|data| {
+                data.get_temp::<egui::Rect>(
+                    crate::ui::conversation::bubble_id(&chat, id).with("rect"),
+                )
+            })
+            .expect("bubble rect recorded")
+        };
+        let first_rect = bubble_rect(&ctx, &first_msg);
+        let last_rect = bubble_rect(&ctx, &last_msg);
+        let has_blur_covering = |ctx: &egui::Context, target: egui::Rect| {
+            crate::ui::blur::painted_rects(ctx)
+                .into_iter()
+                .any(|rect| rect.intersects(target))
+        };
+
+        // Blur all: both bubbles stay blurred even when the pointer hovers one.
+        app.settings.blur_mode = BlurMode::All;
+        frame(
+            &mut app,
+            &ctx,
+            1180.0,
+            vec![egui::Event::PointerMoved(last_rect.center())],
+        );
+        assert!(has_blur_covering(&ctx, first_rect));
+        assert!(has_blur_covering(&ctx, last_rect));
+
+        // Unblur on hover: hovering `last_rect` reveals only `last_rect`.
+        app.settings.blur_mode = BlurMode::OnHover;
+        frame(
+            &mut app,
+            &ctx,
+            1180.0,
+            vec![egui::Event::PointerMoved(last_rect.center())],
+        );
+        assert!(
+            !has_blur_covering(&ctx, last_rect),
+            "hovered bubble should unblur"
+        );
+        assert!(
+            has_blur_covering(&ctx, first_rect),
+            "unhovered sibling bubble should stay blurred"
+        );
+
+        // Moving the pointer away blurs both bubbles again.
+        frame(
+            &mut app,
+            &ctx,
+            1180.0,
+            vec![egui::Event::PointerMoved(egui::pos2(5.0, 5.0))],
+        );
+        assert!(has_blur_covering(&ctx, last_rect));
+        assert!(has_blur_covering(&ctx, first_rect));
+
+        // Chat rows: hovering one chat row unblurs it while another stays blurred.
+        let visible: Vec<_> = app
+            .visible_chats()
+            .into_iter()
+            .take(2)
+            .map(|c| c.id.clone())
+            .collect();
+        assert_eq!(visible.len(), 2);
+        let row_rect = |ctx: &egui::Context, id: &str| {
+            let widget_id = ctx
+                .data(|data| {
+                    data.get_temp::<egui::Id>(crate::ui::chats::chat_row_id(id).with("widget"))
+                })
+                .expect("chat row widget id recorded");
+            ctx.read_response(widget_id)
+                .expect("chat row response")
+                .rect
+        };
+        let row0 = row_rect(&ctx, &visible[0]);
+        let row1 = row_rect(&ctx, &visible[1]);
+        frame(
+            &mut app,
+            &ctx,
+            1180.0,
+            vec![egui::Event::PointerMoved(row0.center())],
+        );
+        assert!(!has_blur_covering(&ctx, row0), "hovered chat row unblurs");
+        assert!(
+            has_blur_covering(&ctx, row1),
+            "unhovered chat row stays blurred"
+        );
     }
 }
