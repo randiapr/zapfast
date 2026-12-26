@@ -3,6 +3,7 @@
 pub mod accounts;
 mod attachment_preview;
 mod blocking;
+pub(crate) mod blur;
 pub mod call;
 pub mod calls;
 mod chat_export;
@@ -50,6 +51,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let ctx = &ctx;
     mirror::set_rtl(ctx, app.locale.rtl());
+    #[cfg(test)]
+    blur::begin_frame(ctx);
     track_keyboard_focus(ctx);
     info::release_thumbnails(app, ctx);
     picker::release_gif_animations(app, ctx);

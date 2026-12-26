@@ -209,6 +209,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 still_draw.drawn
             };
             if let Some((drawn, field)) = drawn {
+                super::blur::cover(ui, app.settings.blur_mode, &palette, drawn, drawn, 0.0);
                 field_click(ui, field, drawn, &mut actions);
             }
             if strip {
@@ -621,12 +622,20 @@ fn header(
             // Last, so it takes what the actions left, scrolling if it needs
             // more rather than drawn under them.
             ui.with_layout(super::mirror::from_start(ui, Align::Center), |ui| {
-                crate::ui::widgets::scrolling_text(
+                let response = crate::ui::widgets::scrolling_text(
                     ui,
                     &title,
                     theme::semibold(14.0),
                     palette.text,
                     palette.overlay,
+                );
+                super::blur::cover(
+                    ui,
+                    app.settings.blur_mode,
+                    &palette,
+                    response.rect.expand(2.0),
+                    response.rect,
+                    4.0,
                 );
             });
         },
@@ -1620,6 +1629,14 @@ fn strip_bar(
                     }
                     if ui.is_rect_visible(thumb_rect) {
                         thumb(ui, &palette, chat, item, thumb_rect, is_current(item));
+                        super::blur::cover(
+                            ui,
+                            app.settings.blur_mode,
+                            &palette,
+                            thumb_rect,
+                            thumb_rect,
+                            4.0,
+                        );
                     }
                     // Custom-painted and clickable, so it needs the same focus
                     // reveal and label every other custom control registers.
@@ -2113,6 +2130,7 @@ pub fn show_sticker(app: &mut App, ctx: &egui::Context) {
                 if let Some(message) = &preview.sound {
                     sticker_sound_badge(ui, app, message, rect);
                 }
+                super::blur::cover(ui, app.settings.blur_mode, &palette, rect, rect, 0.0);
                 if response
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .clicked()

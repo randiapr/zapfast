@@ -236,6 +236,21 @@ message, and right-clicking it offers the chat's own menu, including
 **Unstar**. Messages from locked chats stay out of the list. Click **Chats** in
 the rail, or press Escape, to go back to the chats.
 
+## Privacy blur
+
+Use the eye button above **Settings** in the navigation rail to blur sensitive
+text and images across the chat list, communities, and open conversations
+(message bodies, photos, videos, stickers, quotes, previews, chat names, and
+avatars). Clicking it opens a menu with three modes:
+
+- **Blur all**: keeps text and images blurred even when the pointer rests over
+  them, and suppresses hover previews that would reveal hidden text.
+- **Unblur on hover**: keeps text and images blurred until you move the pointer
+  over an individual chat row, message bubble, header, or preview.
+- **Unblur all**: turns blur off (default).
+
+Your chosen mode is remembered in `settings.json` across restarts.
+
 ## Pinned messages
 
 You can pin a message for everyone in the chat. Choose **Pin message** in a

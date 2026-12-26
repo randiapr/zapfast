@@ -98,6 +98,26 @@ impl FontChoice {
     }
 }
 
+/// Privacy blur over chat list items and conversation messages.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlurMode {
+    /// Nothing is blurred (default).
+    #[default]
+    Off,
+    /// Text and images stay blurred until the pointer hovers over an item.
+    OnHover,
+    /// Text and images stay blurred even on hover.
+    All,
+}
+
+impl BlurMode {
+    /// Whether privacy blur is currently active.
+    pub fn active(self) -> bool {
+        self != Self::Off
+    }
+}
+
 /// Background colours offered by WhatsApp's wallpaper picker, after the
 /// active theme's own chat colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -588,6 +608,8 @@ pub struct Settings {
     /// The microphone, speaker and camera picked in Settings, for recording,
     /// playback and calls alike.
     pub devices: DevicePreferences,
+    /// Privacy blur mode for chat list and conversation text and images.
+    pub blur_mode: BlurMode,
 }
 
 /// The devices picked in Settings, each by the system's own id for it
@@ -764,6 +786,7 @@ impl Default for Settings {
             window_y: None,
             window_maximized: false,
             devices: DevicePreferences::default(),
+            blur_mode: BlurMode::Off,
         }
     }
 }
@@ -1350,6 +1373,31 @@ mod tests {
         assert_eq!(chosen.font, FontChoice::Inter);
         let saved = serde_json::to_value(&chosen).unwrap();
         assert_eq!(saved["font"], "inter");
+    }
+
+    /// Older settings files default `blur_mode` to `Off`, and every mode
+    /// round-trips by snake_case name.
+    #[test]
+    fn blur_mode_defaults_to_off_and_round_trips_by_name() {
+        let older: Settings = serde_json::from_str(r#"{"theme":"light"}"#).unwrap();
+        assert_eq!(older.blur_mode, BlurMode::Off);
+        assert!(!older.blur_mode.active());
+
+        for (mode, expected) in [
+            (BlurMode::Off, "off"),
+            (BlurMode::OnHover, "on_hover"),
+            (BlurMode::All, "all"),
+        ] {
+            let settings = Settings {
+                blur_mode: mode,
+                ..Settings::default()
+            };
+            let json = serde_json::to_value(&settings).unwrap();
+            assert_eq!(json["blur_mode"], expected);
+            let loaded: Settings = serde_json::from_value(json).unwrap();
+            assert_eq!(loaded.blur_mode, mode);
+            assert_eq!(loaded.blur_mode.active(), mode != BlurMode::Off);
+        }
     }
 
     /// The Messages theme is saved by name, and palettes cached before

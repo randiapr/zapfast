@@ -810,6 +810,13 @@ fn paint_hit(
                 &palette,
             );
         });
+        if super::blur::should_blur(ui, app.settings.blur_mode, rect) {
+            let line_rect = Rect::from_min_max(
+                pos2(left - 2.0, line_y - 2.0),
+                pos2(right + 2.0, (line_y + 20.0).min(rect.bottom() - 4.0)),
+            );
+            super::blur::paint(ui, &palette, line_rect, 4.0);
+        }
     });
 }
 

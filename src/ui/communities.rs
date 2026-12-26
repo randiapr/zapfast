@@ -443,11 +443,8 @@ fn entry_row_ltr(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> EntryRes
         theme::medium(row_layout::NAME_SIZE)
     };
     let name_width = (right - stamp.size().x - 8.0 - left).max(0.0);
-    widgets::line(ui, entry.title, name_font, palette.text, name_width, 1).paint(
-        ui,
-        pos2(left, name_top),
-        palette.text,
-    );
+    let name_line = widgets::line(ui, entry.title, name_font, palette.text, name_width, 1);
+    name_line.paint(ui, pos2(left, name_top), palette.text);
     let mut line_right = right;
     if let Some((toggle, collapsed)) = &toggle {
         super::mirror::kept(ui, || {
@@ -493,15 +490,32 @@ fn entry_row_ltr(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> EntryRes
     } else {
         palette.dim
     };
-    widgets::line(
+    let sub_line = widgets::line(
         ui,
         entry.line,
         theme::regular(row_layout::LINE_SIZE),
         line_color,
         (line_right - left).max(0.0),
         1,
-    )
-    .paint(ui, pos2(left, line_y), line_color);
+    );
+    sub_line.paint(ui, pos2(left, line_y), line_color);
+    if super::blur::should_blur(ui, app.settings.blur_mode, rect) {
+        if matches!(entry.lead, Lead::Avatar { .. }) {
+            super::blur::paint(ui, &palette, lead, row_layout::AVATAR / 2.0);
+        }
+        if name_line.size().x > 0.0 {
+            let name_rect = Rect::from_min_size(pos2(left, name_top), name_line.size()).expand(2.0);
+            super::blur::paint(ui, &palette, name_rect, 4.0);
+        }
+        if sub_line.size().x > 0.0 {
+            let sub_rect = Rect::from_min_size(
+                pos2(left, line_y),
+                vec2(sub_line.size().x, sub_line.size().y.max(16.0)),
+            )
+            .expand(2.0);
+            super::blur::paint(ui, &palette, sub_rect, 4.0);
+        }
+    }
     (response, toggle.map(|(toggle, _)| toggle))
 }
 
